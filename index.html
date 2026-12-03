@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gym Buddy</title>
+  <meta name="description" content="Two-day dumbbell and cable workout tracker.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Gym Buddy">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="view"><noscript><p class="empty">Gym Buddy needs JavaScript turned on.</p></noscript></main>
+
+  <div id="restbar" class="restbar" role="timer" aria-live="polite" hidden>
+    <div class="rest-main">
+      <span class="rest-label" id="rest-label">Rest</span>
+      <span class="rest-clock" id="rest-clock">0:00</span>
+    </div>
+    <div class="rest-actions">
+      <button class="btn" id="rest-add" data-act="rest-add">+15 s</button>
+      <button class="btn" id="rest-skip" data-act="rest-skip">Skip</button>
+    </div>
+    <div class="rest-next" id="rest-next"></div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
