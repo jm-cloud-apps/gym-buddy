@@ -28,27 +28,31 @@ test('the program matches the three days as written', () => {
   assert.equal(PROGRAM.length, 3)
   assert.equal(PER_WEEK, 3)
   assert.equal(day3.id, 'day3')
-  for (const d of PROGRAM) {
-    assert.equal(d.steps.length, 7, d.id)
-    assert.equal(L.dayMinutes(d), 51, d.id)
-  }
-  assert.deepEqual(step('d1-squat').options.map(o => o.name), ['Dumbbell Goblet Squat', 'Leg Press'])
+  for (const d of PROGRAM) assert.equal(d.steps.length, 7, d.id)
+  assert.deepEqual(PROGRAM.map(L.dayMinutes), [51, 51, 52])
+  assert.deepEqual(step('d1-squat').options.map(o => o.name), ['Dumbbell Goblet Squat', 'Dumbbell Front Squat'])
   assert.equal(step('d1-split').minSets, 2)
   assert.deepEqual(step('d2-arms').superset.map(o => o.short), ['Pushdown', 'Curl'])
   assert.equal(step('d2-arms').name, 'Tricep Pushdown + Bicep Curl')
   // Exercise ids are history keys: an id used on two days must be the very
-  // same exercise (Leg Press), or two different moves would share a history.
+  // same exercise (one shared constant), or two moves would share a history.
   const byId = new Map()
   for (const o of PROGRAM.flatMap(d => d.steps.flatMap(s => s.options || s.superset || []))) {
     if (byId.has(o.ex)) assert.deepEqual(o, byId.get(o.ex), `${o.ex} is defined twice, differently`)
     byId.set(o.ex, o)
   }
-  assert.deepEqual(step('d3-legs').options.map(o => o.ex), ['leg-press', 'db-reverse-lunge'])
+  assert.deepEqual(step('d3-legs').options.map(o => o.ex), ['db-reverse-lunge', 'db-step-up'])
+  // No machines: every weighted move is a dumbbell or the cable; the rest are bodyweight.
+  const all = [...byId.values()]
+  assert.ok(all.every(o => !o.machine), 'no machine exercises')
+  assert.ok(!all.some(o => /press|curl/i.test(o.name) && /machine|leg press|seated leg curl/i.test(o.name)))
+  assert.ok(all.every(o => o.cable || o.weighted === false || /dumbbell/i.test(o.name)), all.filter(o => !(o.cable || o.weighted === false || /dumbbell/i.test(o.name))).map(o => o.name).join())
   assert.equal(optionByEx('face-pull').name, 'Cable Face Pulls')
   // Two-dumbbell moves are logged per hand; one-dumbbell and stack moves aren't.
   assert.equal(optionByEx('db-bench').each, true)
   assert.equal(optionByEx('goblet-squat').each, undefined)
   assert.equal(optionByEx('db-row').each, undefined)
+  assert.equal(optionByEx('db-front-squat').each, true)
 })
 
 test('days rotate 1, 2, 3, starting with Day 1', () => {
@@ -63,9 +67,9 @@ test('days rotate 1, 2, 3, starting with Day 1', () => {
 })
 
 test('a new session starts on the swap used last time', () => {
-  const prev = finished(day1, { at: 1_000_000_000_000, pick: { 'd1-squat': 'leg-press' } })
+  const prev = finished(day1, { at: 1_000_000_000_000, pick: { 'd1-squat': 'db-front-squat' } })
   const d = L.newDraft(day1, [prev], 'kg', 1_000_200_000_000)
-  assert.equal(d.steps['d1-squat'].parts[0].ex, 'leg-press')
+  assert.equal(d.steps['d1-squat'].parts[0].ex, 'db-front-squat')
   assert.equal(d.steps['d1-bench'].parts[0].ex, 'db-bench')
   assert.equal(d.unit, 'kg')
   assert.deepEqual(d.warmup, [false, false])
@@ -75,9 +79,9 @@ test('a new session starts on the swap used last time', () => {
 
 test('last time is kept per exercise, so swaps never mix', () => {
   const s1 = finished(day1, { at: 1_000_000_000_000, w: '50' })
-  const s2 = finished(day1, { at: 1_000_100_000_000, w: '200', pick: { 'd1-squat': 'leg-press' } })
+  const s2 = finished(day1, { at: 1_000_100_000_000, w: '200', pick: { 'd1-squat': 'db-front-squat' } })
   assert.equal(L.lastFor([s1, s2], 'goblet-squat').sets[0].w, '50')
-  assert.equal(L.lastFor([s1, s2], 'leg-press').sets[0].w, '200')
+  assert.equal(L.lastFor([s1, s2], 'db-front-squat').sets[0].w, '200')
   assert.equal(L.lastFor([s1, s2], 'db-rdl'), null)
   assert.equal(L.historyFor([s1, s2], 'db-bench').length, 2)
   assert.equal(L.historyFor([s1, s2], 'db-bench')[0].sets[0].w, '200', 'newest first')
@@ -90,7 +94,7 @@ test('progression hint: top of the range on every set means go heavier', () => {
   assert.equal(L.hint(opt, squat, null, 'lb'), null)
   assert.equal(L.hint(opt, squat, at(10, 10, 10), 'lb').kind, 'up')
   assert.match(L.hint(opt, squat, at(10, 10, 10), 'lb').text, /\+5 lb/)
-  assert.match(L.hint(opt, squat, at(10, 10, 10), 'kg').text, /\+2\.5 kg/)
+  assert.match(L.hint(opt, squat, at(10, 10, 10), 'kg', undefined, { kg: 50 }).text, /\+2\.5 kg/)
   assert.equal(L.hint(opt, squat, at(10, 9, 8), 'lb').kind, 'same')
   assert.equal(L.hint(opt, squat, at(9, 7, 6), 'lb').kind, 'hold')
   assert.equal(L.hint(opt, squat, at(10, 10), 'lb'), null, 'not enough sets to judge')
@@ -99,11 +103,11 @@ test('progression hint: top of the range on every set means go heavier', () => {
   const row = step('d1-row')
   const jumps = { lb: { db: 5, stack: 10 }, kg: { db: 2, stack: 5 } }
   assert.match(L.hint(row.options[0], row, at(12, 12, 12), 'lb', jumps).text, /\(\+10 lb\)/)
-  assert.match(L.hint(squat.options[0], squat, at(10, 10, 10), 'kg', jumps).text, /\(\+2 kg\)/)
+  assert.match(L.hint(squat.options[0], squat, at(10, 10, 10), 'kg', jumps, { kg: 50 }).text, /\(\+2 kg\)/)
   const bench = step('d1-bench')
   assert.match(L.hint(bench.options[0], bench, at(10, 10, 10), 'lb').text, /\+5 lb per hand/)
-  const curl = step('d3-curl')
-  assert.match(L.hint(curl.options[0], curl, at(12, 12, 12), 'lb', jumps).text, /\+10 lb/, 'machine uses the stack jump')
+  const hinge = step('d3-hinge')
+  assert.match(L.hint(hinge.options[1], hinge, at(15, 15, 15), 'lb', jumps).text, /\+10 lb/, 'pull-through uses the stack jump')
   const rear = step('d2-rear')
   assert.match(L.hint(rear.options[1], rear, at(15, 15, 15), 'lb').text, /add reps/)
   // "2–3 sets": two sets at the top is enough.
@@ -130,7 +134,7 @@ test('when it is time to go heavier, the boxes suggest the heavier weight', () =
   const last = { unit: 'lb', sets: [10, 10, 10].map(r => ({ w: '40', r: String(r), done: true })) }
   const c = L.coach(opt, squat, last, 'lb')
   assert.equal(c.hint.kind, 'up')
-  assert.deepEqual(c.bump, { add: 5, reps: 8 })
+  assert.deepEqual(c.bump, { add: 5, reps: 8, max: 50 })
   const sets = [{ w: '', r: '' }, { w: '', r: '' }, { w: '', r: '' }]
   assert.deepEqual(L.placeholder(last, sets, 0, c.bump), { w: '45', r: '8' })
   // A weight you type still carries forward, unbumped.
@@ -148,6 +152,38 @@ test('when it is time to go heavier, the boxes suggest the heavier weight', () =
   assert.equal(L.addWeight('22.5', 2.5), '25')
   assert.equal(L.addWeight('17,5', 2.5), '20')
   assert.equal(L.addWeight('', 5), '')
+})
+
+test('the heaviest dumbbell caps every suggestion; past it, progress with reps', () => {
+  const squat = step('d1-squat')
+  const opt = squat.options[0]
+  const sets = (w, ...r) => ({ unit: 'lb', sets: r.map(x => ({ w, r: String(x), done: true })) })
+  // 45 → 50 is fine; 45 with a 10 lb jump stops at 50.
+  assert.deepEqual(L.coach(opt, squat, sets('45', 10, 10, 10), 'lb').bump, { add: 5, reps: 8, max: 50 })
+  const big = { lb: { db: 10, stack: 5 }, kg: { db: 2.5, stack: 2.5 } }
+  const near = L.coach(opt, squat, sets('45', 10, 10, 10), 'lb', big)
+  assert.match(near.hint.text, /go up to 50 lb, the heaviest dumbbell/)
+  assert.equal(L.placeholder(sets('45', 10, 10, 10), [{ w: '' }], 0, near.bump).w, '50')
+  // At 50 with the top of the range hit: no heavier weight, one more rep.
+  const at50 = L.coach(opt, squat, sets('50', 10, 10, 11), 'lb')
+  assert.equal(at50.hint.kind, 'max')
+  assert.match(at50.hint.text, /Heaviest dumbbell \(50 lb\): aim for 11 reps/)
+  assert.deepEqual(L.placeholder(sets('50', 10, 10, 11), [{ w: '' }, { w: '' }], 1, at50.bump), { w: '50', r: '11' })
+  // Way past the range: make it harder with tempo instead.
+  assert.match(L.coach(opt, squat, sets('50', 15, 15, 16), 'lb').hint.text, /15\+ reps .* 2-second pause/)
+  assert.equal(L.coach(opt, squat, sets('50', 15, 15, 16), 'lb').bump.reps, 15)
+  // Under the top of the range at 50: the usual advice.
+  assert.equal(L.coach(opt, squat, sets('50', 10, 9, 8), 'lb').hint.kind, 'same')
+  // The cable stack has no dumbbell limit; neither does a lifted limit.
+  const row = step('d1-row')
+  assert.equal(L.maxFor(row.options[0], 'lb'), null)
+  assert.equal(L.coach(row.options[0], row, sets('60', 12, 12, 12), 'lb').bump.add, 5)
+  assert.equal(L.coach(opt, squat, sets('50', 10, 10, 10), 'lb', undefined, { lb: null, kg: null }).hint.kind, 'up')
+  assert.equal(L.addWeight('50', 5, 50), '50')
+  assert.equal(L.addWeight('55', 5, 50), '55', 'never drags a heavier logged weight down')
+  assert.deepEqual(L.cleanMaxDb(null), { lb: 50, kg: 22.5 })
+  assert.deepEqual(L.cleanMaxDb({ lb: 40, kg: 'x' }), { lb: 40, kg: 22.5 })
+  assert.deepEqual(L.cleanMaxDb({ lb: null, kg: 9999 }), { lb: null, kg: 22.5 })
 })
 
 test('new bests: heavier, or more reps at the same weight, than every earlier session', () => {
@@ -174,9 +210,13 @@ test('trend: best set per session, oldest first, in the current unit', () => {
     { at: 2, unit: 'kg', sets: [{ w: '20', r: '10', done: true }] },
     { at: 1, unit: 'lb', sets: [{ w: '40', r: '10', done: true }] },
   ]
-  assert.deepEqual(L.trend(hist, opt, 'lb'), [{ at: 1, v: 40 }, { at: 3, v: 50 }])
+  const t = L.trend(hist, opt, 'lb')
+  assert.deepEqual(t.map(p => [p.at, p.w, p.r]), [[1, 40, 10], [3, 50, 8]])
+  // More reps at the same weight still rises (estimated one-rep max).
+  const same = L.trend([{ at: 2, unit: 'lb', sets: [{ w: '50', r: '12', done: true }] }, { at: 1, unit: 'lb', sets: [{ w: '50', r: '10', done: true }] }], opt, 'lb')
+  assert.ok(same[1].score > same[0].score)
   const plank = optionByEx('plank')
-  assert.deepEqual(L.trend([{ at: 2, unit: 'kg', sets: [{ w: '', r: '60', done: true }] }, { at: 1, unit: 'lb', sets: [{ w: '', r: '45', done: true }] }], plank, 'lb').map(p => p.v), [45, 60])
+  assert.deepEqual(L.trend([{ at: 2, unit: 'kg', sets: [{ w: '', r: '60', done: true }] }, { at: 1, unit: 'lb', sets: [{ w: '', r: '45', done: true }] }], plank, 'lb').map(p => p.r), [45, 60])
   assert.equal(L.fmtBest(L.bestSet(hist[0].sets, opt).set, opt, 'lb'), '50 lb × 8')
 })
 

@@ -112,15 +112,27 @@ export function jumpFor(opt, unit, jumps = DEFAULT_JUMPS) {
   return opt.cable || opt.machine ? j.stack : j.db
 }
 
-// "40" + 5 → "45". Anything that isn't a weight is returned as is.
-export function addWeight(w, add) {
+// The heaviest dumbbell on the rack (a setting): suggestions never go past it.
+export const DEFAULT_MAX_DB = { lb: 50, kg: 22.5 }
+const isDumbbell = opt => opt.weighted !== false && opt.unit !== 'sec' && !opt.cable && !opt.machine
+export function maxFor(opt, unit, maxDb = DEFAULT_MAX_DB) {
+  if (!isDumbbell(opt)) return null
+  const m = Number(maxDb?.[unit])
+  return m > 0 ? m : null
+}
+
+// "40" + 5 → "45", never past `max`. Anything that isn't a weight is returned as is.
+export function addWeight(w, add, max = null) {
   const n = num(w)
-  return n == null ? w : fmtNum(Math.max(0, n + add))
+  if (n == null) return w
+  const next = Math.max(0, n + add)
+  return fmtNum(max ? Math.min(next, Math.max(n, max)) : next)
 }
 
 // Double progression: work in the rep range at one weight; once every set
-// reaches the top of the range, go heavier.
-export function hint(opt, step, last, unit, jumps = DEFAULT_JUMPS) {
+// reaches the top of the range, go heavier. At the heaviest dumbbell, keep
+// progressing with reps (and slower lowering) instead.
+export function hint(opt, step, last, unit, jumps = DEFAULT_JUMPS, maxDb = DEFAULT_MAX_DB) {
   if (!last) return null
   if (opt.unit === 'sec') {
     const best = Math.max(0, ...last.sets.map(s => num(s.r) || 0))
@@ -132,8 +144,17 @@ export function hint(opt, step, last, unit, jumps = DEFAULT_JUMPS) {
   if (reps.length < (step.minSets ?? step.sets)) return null
   if (reps.every(n => n >= hi)) {
     if (opt.weighted === false) return { kind: 'up', text: `Hit ${hi} on every set: add reps or slow the lowering.` }
-    const jump = `+${fmtNum(jumpFor(opt, unit, jumps))} ${unit}${opt.each ? ' per hand' : ''}`
-    return { kind: 'up', text: `Hit ${hi} on every set: go heavier (${jump}).` }
+    const each = opt.each ? ' per hand' : ''
+    const top = maxFor(opt, unit, maxDb)
+    const w = Math.max(0, ...last.sets.map(x => num(x.w) || 0))
+    if (top && w >= top) {
+      const low = Math.min(...reps)
+      if (low >= hi + 5) return { kind: 'max', text: `${low}+ reps with the heaviest dumbbell (${fmtNum(top)} ${unit}): make it harder with a 2-second pause at the bottom or a 4-second lowering.` }
+      return { kind: 'max', text: `Heaviest dumbbell (${fmtNum(top)} ${unit}): aim for ${low + 1} reps per set, lowering slowly.` }
+    }
+    const jump = jumpFor(opt, unit, jumps)
+    if (top && w + jump > top) return { kind: 'up', text: `Hit ${hi} on every set: go up to ${fmtNum(top)} ${unit}${each}, the heaviest dumbbell.` }
+    return { kind: 'up', text: `Hit ${hi} on every set: go heavier (+${fmtNum(jump)} ${unit}${each}).` }
   }
   if (reps.some(n => n < lo)) return { kind: 'hold', text: `Under ${lo} last time: stay at this weight.` }
   return { kind: 'same', text: 'Same weight: beat last time’s reps.' }
@@ -142,11 +163,17 @@ export function hint(opt, step, last, unit, jumps = DEFAULT_JUMPS) {
 // Today's advice for one exercise: the hint, plus the bump the set boxes
 // should suggest when the hint says go heavier (the next weight up, aiming
 // for the bottom of the rep range).
-export function coach(opt, step, last, unit, jumps = DEFAULT_JUMPS) {
-  const h = hint(opt, step, last, unit, jumps)
-  const bump = h?.kind === 'up' && opt.weighted !== false && opt.unit !== 'sec' && opt.reps && (last.unit || unit) === unit
-    ? { add: jumpFor(opt, unit, jumps), reps: opt.reps[0] }
-    : null
+export function coach(opt, step, last, unit, jumps = DEFAULT_JUMPS, maxDb = DEFAULT_MAX_DB) {
+  const h = hint(opt, step, last, unit, jumps, maxDb)
+  let bump = null
+  if (h && opt.weighted !== false && opt.unit !== 'sec' && opt.reps && (last.unit || unit) === unit) {
+    const max = maxFor(opt, unit, maxDb)
+    if (h.kind === 'up') bump = { add: jumpFor(opt, unit, jumps), reps: opt.reps[0], max }
+    if (h.kind === 'max') {
+      const low = Math.min(...last.sets.map(x => num(x.r)).filter(Boolean))
+      bump = { add: 0, reps: Math.min(low + 1, opt.reps[1] + 5), max }
+    }
+  }
   return { hint: h, bump }
 }
 
@@ -157,7 +184,7 @@ export function placeholder(last, sets, s, bump = null) {
   const prev = last?.sets
   const typed = sets.slice(0, s).map(x => x?.w).filter(Boolean).pop()
   const lastW = prev?.[s]?.w || prev?.[prev.length - 1]?.w || ''
-  const w = typed || (bump && lastW ? addWeight(lastW, bump.add) : lastW)
+  const w = typed || (bump && lastW ? addWeight(lastW, bump.add, bump.max) : lastW)
   const r = bump ? String(bump.reps) : prev?.[s]?.r || ''
   return { w, r }
 }
@@ -268,14 +295,21 @@ export function newBests(session, sessions) {
   return out
 }
 
-// Best set per session, oldest first, for the trend line: the top weight
-// (sessions in the current unit only), or best reps / longest hold.
+// Best set per session, oldest first, for the trend line (sessions in the
+// current unit only, for weighted moves). w is its weight, r its reps (or
+// seconds); score puts weight and reps on one scale (estimated one-rep max),
+// so more reps at the heaviest dumbbell still shows as progress.
 export function trend(hist, opt, unit) {
   const weighted = opt.unit !== 'sec' && opt.weighted !== false
   return hist
     .filter(h => !weighted || h.unit === unit)
-    .map(h => ({ at: h.at, v: bestSet(h.sets, opt)?.rank[0] }))
-    .filter(x => x.v)
+    .map(h => {
+      const b = bestSet(h.sets, opt)
+      if (!b) return null
+      const [a, c] = b.rank
+      return weighted ? { at: h.at, w: a, r: c, score: a * (1 + c / 30) } : { at: h.at, w: null, r: a, score: a }
+    })
+    .filter(Boolean)
     .reverse()
 }
 
@@ -353,6 +387,16 @@ export function cleanJumps(raw) {
       const v = Number(raw?.[u]?.[k])
       if (JUMP_CHOICES[u].includes(v)) out[u][k] = v
     }
+  }
+  return out
+}
+
+export function cleanMaxDb(raw) {
+  const out = { ...DEFAULT_MAX_DB }
+  for (const u of ['lb', 'kg']) {
+    if (raw?.[u] === null) out[u] = null // no limit
+    const v = Number(raw?.[u])
+    if (raw?.[u] != null && v > 0 && v <= 500) out[u] = Math.round(v * 100) / 100
   }
   return out
 }

@@ -1,10 +1,14 @@
 // The training program. Edit this file to change the plan: the app reads
 // every name, target, rest time and tip from here.
 //
+// Equipment: dumbbells up to 50 lb, an adjustable bench and one adjustable
+// cable pulley. No machines. (The heaviest dumbbell is a setting, so the app
+// never suggests a weight the rack doesn't have.)
+//
 // A day is a list of steps (one card each). A step either has `options`
-// (the exercise plus any swap, like "or Leg Press") or a `superset` (two
+// (the exercise plus any swap, like "or Plank") or a `superset` (two
 // exercises done back to back). History is kept per exercise `ex` id, so a
-// swap keeps its own record: your leg press numbers never mix with your
+// swap keeps its own record: your front squat numbers never mix with your
 // goblet squat numbers.
 //
 // Option fields:
@@ -15,19 +19,15 @@
 //   weighted  false for bodyweight moves (hides the weight box)
 //   per       'leg' / 'arm' for one-side-at-a-time moves
 //   cable     true when it's done on the cable stack
-//   machine   true for a machine (leg press, leg curl, chest press)
 //   each      true when you hold two dumbbells: the weight is per hand
 //
 // Step fields: name (optional heading, used for the superset), sets, minSets (for "2–3 sets"), rest (seconds), est (minutes).
 //
-// The same exercise can appear on more than one day (Leg Press is a Day 1
-// swap and the Day 3 main lift): define it once below so both share one
-// history and one target.
+// To use the same exercise on two days, define it once as a constant and
+// put that in both, so the two share one history and one target.
 
 // Days in the rotation per week. The home screen counts toward it.
 export const PER_WEEK = 3
-
-const LEG_PRESS = { ex: 'leg-press', name: 'Leg Press', short: 'Leg press', reps: [8, 10], machine: true }
 
 export const PROGRAM = [
   {
@@ -45,9 +45,9 @@ export const PROGRAM = [
         id: 'd1-squat', step: '1', sets: 3, rest: 120, est: 8,
         options: [
           { ex: 'goblet-squat', name: 'Dumbbell Goblet Squat', short: 'Goblet squat', reps: [8, 10] },
-          LEG_PRESS,
+          { ex: 'db-front-squat', name: 'Dumbbell Front Squat', short: 'Front squat', reps: [8, 10], each: true },
         ],
-        tip: 'Hold one heavy dumbbell at chest height; slow 3-second lowering phase.',
+        tip: 'Hold one heavy dumbbell at chest height; slow 3-second lowering phase. Front squat: two dumbbells resting on your shoulders, for when one 50 lb dumbbell gets light.',
       },
       {
         id: 'd1-bench', step: '2', sets: 3, rest: 120, est: 8,
@@ -148,29 +148,29 @@ export const PROGRAM = [
   {
     id: 'day3',
     name: 'Day 3',
-    focus: 'Leg Press · Leg Curl · Row',
+    focus: 'Lunge · Hinge · Row',
     steps: [
       {
         id: 'd3-warmup', step: '0', kind: 'warmup',
         name: 'Dynamic Warm-Up + Ramp-Up', sets: 2, rest: 45, est: 6,
         drills: ['Glute bridges', 'Walking lunges', 'Band/cable pull-aparts'],
-        tip: 'Then 2 light warm-up sets on the leg press.',
+        tip: 'Then 2 light warm-up sets of reverse lunges.',
       },
       {
-        id: 'd3-legs', step: '1', sets: 3, rest: 120, est: 8,
+        id: 'd3-legs', step: '1', sets: 3, rest: 90, est: 9,
         options: [
-          LEG_PRESS,
           { ex: 'db-reverse-lunge', name: 'Dumbbell Reverse Lunge', short: 'Reverse lunge', reps: [8, 10], per: 'leg', each: true },
+          { ex: 'db-step-up', name: 'Dumbbell Step-Up', short: 'Step-up', reps: [8, 10], per: 'leg', each: true },
         ],
-        tip: 'Feet shoulder-width in the middle of the platform; lower until your knees reach about 90° without your lower back lifting off the pad.',
+        tip: 'Step back into a long stride and drop your back knee toward the floor; drive up through your front heel. Do all reps on one leg, then the other.',
       },
       {
-        id: 'd3-curl', step: '2', sets: 3, rest: 90, est: 7,
+        id: 'd3-hinge', step: '2', sets: 3, rest: 60, est: 8,
         options: [
-          { ex: 'seated-leg-curl', name: 'Seated Leg Curl', short: 'Leg curl', reps: [10, 12], machine: true },
-          { ex: 'cable-pull-through', name: 'Cable Pull-Through', short: 'Pull-through', reps: [10, 12], cable: true },
+          { ex: 'db-single-leg-rdl', name: 'Dumbbell Single-Leg RDL', short: 'Single-leg RDL', reps: [10, 12], per: 'leg' },
+          { ex: 'cable-pull-through', name: 'Cable Pull-Through', short: 'Pull-through', reps: [12, 15], cable: true },
         ],
-        tip: 'Line your knees up with the machine’s pivot; curl hard, pause, then take 3 seconds to let the pad back up.',
+        tip: 'Dumbbell in the hand opposite the working leg; hinge until your torso is nearly flat, hips square, then stand tall. Touch a bench with your free hand if you wobble.',
       },
       {
         id: 'd3-row', step: '3', sets: 3, rest: 90, est: 8,
@@ -183,13 +183,13 @@ export const PROGRAM = [
       {
         id: 'd3-chest', step: '4', sets: 3, rest: 90, est: 7,
         options: [
-          { ex: 'machine-chest-press', name: 'Machine Chest Press', short: 'Chest press', reps: [10, 12], machine: true },
-          { ex: 'push-up', name: 'Push-Ups', short: 'Push-ups', reps: [8, 15], weighted: false },
+          { ex: 'db-squeeze-press', name: 'Dumbbell Squeeze Press', short: 'Squeeze press', reps: [10, 12], each: true },
+          { ex: 'single-arm-cable-press', name: 'Single-Arm Cable Chest Press', short: 'Cable press', reps: [10, 12], per: 'arm', cable: true },
         ],
-        tip: 'Handles level with mid-chest; press without locking your elbows, and take 2 seconds on the way back.',
+        tip: 'Flat bench, palms facing each other; press the dumbbells together hard the whole time and lower them to your chest over 2 seconds.',
       },
       {
-        id: 'd3-lateral', step: '5', sets: 3, rest: 45, est: 6,
+        id: 'd3-lateral', step: '5', sets: 3, rest: 45, est: 5,
         options: [
           { ex: 'db-lateral-raise', name: 'Dumbbell Lateral Raise', short: 'DB lateral raise', reps: [12, 15], each: true },
         ],

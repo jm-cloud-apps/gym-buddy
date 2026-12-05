@@ -17,7 +17,7 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 
 
 // ── Storage ────────────────────────────────────────────────────────────────
 function load() {
-  const fresh = { unit: 'lb', awake: true, sessions: [], draft: null, rest: null, notes: {}, jumps: L.cleanJumps(null) }
+  const fresh = { unit: 'lb', awake: true, sessions: [], draft: null, rest: null, notes: {}, jumps: L.cleanJumps(null), maxDb: L.cleanMaxDb(null) }
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null')
     if (!raw || typeof raw !== 'object') return fresh
@@ -30,6 +30,7 @@ function load() {
       rest,
       notes: L.cleanNotes(raw.notes),
       jumps: L.cleanJumps(raw.jumps),
+      maxDb: L.cleanMaxDb(raw.maxDb),
     }
   } catch {
     return fresh
@@ -56,7 +57,7 @@ const pastSessions = () => {
 function coachFor(step, p, ex) {
   const opt = L.optionFor(step, p, ex)
   const last = L.lastFor(pastSessions(), opt.ex)
-  return { opt, last, ...L.coach(opt, step, last, state.draft?.unit || state.unit, state.jumps) }
+  return { opt, last, ...L.coach(opt, step, last, state.draft?.unit || state.unit, state.jumps, state.maxDb) }
 }
 
 // Ask the browser not to clear our storage under pressure (Safari 17+).
@@ -175,7 +176,7 @@ function heavierNextTime(s) {
     if (!e) continue
     e.parts.forEach((part, p) => {
       const opt = L.optionFor(step, p, part.ex)
-      const h = L.hint(opt, step, L.lastFor(state.sessions, opt.ex), state.unit, state.jumps)
+      const h = L.hint(opt, step, L.lastFor(state.sessions, opt.ex), state.unit, state.jumps, state.maxDb)
       if (h?.kind === 'up') ups.push(opt.short || opt.name)
     })
   }
@@ -282,7 +283,7 @@ function stepBody(step, e, opts) {
     const line = last
       ? `${who}Last time (${fmtDay(last.at)}): <b>${esc(L.fmtSets(last.sets, opt, last.unit))}</b>`
       : `${who}<span class="faint">First time${opt.weighted === false ? '' : ': find a weight you can do for the whole range'}.</span>`
-    return `<p class="last">${line}</p>${h ? `<p class="hint ${h.kind}">${h.kind === 'up' ? '↑ ' : ''}${esc(h.text)}</p>` : ''}`
+    return `<p class="last">${line}</p>${h ? `<p class="hint ${h.kind}">${h.kind === 'up' || h.kind === 'max' ? '↑ ' : ''}${esc(h.text)}</p>` : ''}`
   }).join('')
   const weighted = opts.filter(o => o.weighted !== false)
   const anyW = weighted.length > 0
@@ -493,6 +494,11 @@ function bumpSet(bar, f, dir) {
   if (Number.isFinite(base) && base > 0) next = base + dir * size
   else next = f === 'r' && opt.reps ? opt.reps[0] : dir > 0 ? size : 0
   next = Math.min(next, f === 'w' ? 9999 : 999)
+  const top = f === 'w' ? L.maxFor(opt, d.unit, state.maxDb) : null
+  if (top && next > top) {
+    if (base >= top) toast(`${L.fmtNum(top)} ${d.unit} is your heaviest dumbbell (Settings).`)
+    next = Math.max(top, Number.isFinite(base) && base > top ? base : 0)
+  }
   set[f] = next > 0 ? L.fmtNum(next) : ''
   if (inp) inp.value = set[f]
   save()
@@ -664,31 +670,34 @@ function progressBlock(hist, opt) {
   const best = L.bestSet(all, opt)
   const bestLine = best ? `<p class="meta">Best: <b class="ink">${esc(L.fmtBest(best.set, opt, unit))}</b></p>` : ''
   if (pts.length < 2) return bestLine
-  const what = opt.unit === 'sec' ? 's' : opt.weighted === false ? 'reps' : unit
   const first = pts[0], last = pts[pts.length - 1]
-  const diff = last.v - first.v
   const since = new Date(first.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  const delta = diff > 0
-    ? `<p class="delta up">↑ ${L.fmtNum(diff)} ${what} since ${since}</p>`
-    : diff < 0 ? `<p class="delta">↓ ${L.fmtNum(-diff)} ${what} since ${since}</p>` : `<p class="delta">Same as ${since}</p>`
-  return `<div class="trend">${sparkline(pts, what, opt)}<div>${delta}${bestLine}</div></div>`
+  // Say it in plain terms: the weight change, or at the same weight, the rep change.
+  const reps = opt.unit === 'sec' ? 's' : 'reps'
+  const dw = last.w != null ? last.w - first.w : 0
+  const dr = last.r - first.r
+  const [n, what] = dw ? [dw, unit] : [dr, last.w != null ? `${reps} at ${L.fmtNum(last.w)} ${unit}` : reps]
+  const delta = n > 0
+    ? `<p class="delta up">↑ ${L.fmtNum(n)} ${what} since ${since}</p>`
+    : n < 0 ? `<p class="delta">↓ ${L.fmtNum(-n)} ${what} since ${since}</p>` : `<p class="delta">Same as ${since}</p>`
+  return `<div class="trend">${sparkline(pts, opt)}<div>${delta}${bestLine}</div></div>`
 }
 
 // One series, so no legend: a quiet 2px line with the latest session marked.
 // The dated list under it is the table view.
-function sparkline(pts, what, opt) {
+function sparkline(pts, opt) {
   const W = 120, H = 40, PX = 6, PY = 6
-  const vs = pts.map(p => p.v)
+  const vs = pts.map(p => p.score)
   const lo = Math.min(...vs), hi = Math.max(...vs)
   const x = i => PX + (i * (W - 2 * PX)) / (pts.length - 1)
   const y = v => (hi === lo ? H / 2 : H - PY - ((v - lo) * (H - 2 * PY)) / (hi - lo))
-  const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
-  const label = opt.unit === 'sec' ? 'Longest hold' : opt.weighted === false ? 'Most reps' : 'Top weight'
+  const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join(' ')
+  const say = p => (p.w != null ? `${L.fmtNum(p.w)} ${state.unit} × ${p.r}` : opt.unit === 'sec' ? `${p.r} s` : `${p.r} reps`)
   const end = pts[pts.length - 1]
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label} over the last ${pts.length} sessions: ${L.fmtNum(pts[0].v)} to ${L.fmtNum(end.v)} ${what}">
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Best set over the last ${pts.length} sessions: ${say(pts[0])} to ${say(end)}">
     <polyline points="${line}" fill="none" stroke="var(--faint)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="7" fill="transparent"><title>${fmtDay(p.at)}: ${L.fmtNum(p.v)} ${what}</title></circle>`).join('')}
-    <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(end.v).toFixed(1)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
+    ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.score).toFixed(1)}" r="7" fill="transparent"><title>${fmtDay(p.at)}: ${say(p)}</title></circle>`).join('')}
+    <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(end.score).toFixed(1)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
   </svg>`
 }
 
@@ -703,12 +712,15 @@ function renderSettings() {
       <p class="meta">Past workouts keep the unit they were logged in.</p>
     </section>
     <section class="card">
-      <h3>Weight jumps</h3>
-      <p class="meta">How much heavier “go heavier” means, and what the +/− buttons add.</p>
-      ${[['db', 'Dumbbells'], ['stack', 'Cables and machines']].map(([k, label]) => `
-        <p class="label">${label}</p>
-        <div class="seg">${L.JUMP_CHOICES[state.unit].map(v =>
-          `<button class="seg-btn${state.jumps[state.unit][k] === v ? ' on' : ''}" data-act="jump" data-k="${k}" data-v="${v}">${v} ${state.unit}</button>`).join('')}</div>`).join('')}
+      <h3>Your gym</h3>
+      <p class="meta">How much heavier “go heavier” means, what the +/− buttons add, and the heaviest dumbbell, which suggestions never go past.</p>
+      ${jumpSeg('db', 'Dumbbells go up by')}
+      <label class="label" for="maxdb">Heaviest dumbbell</label>
+      <div class="max-row">
+        <input id="maxdb" class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="No limit" value="${esc(state.maxDb[state.unit] ?? '')}">
+        <span class="meta">${state.unit} (leave empty for no limit)</span>
+      </div>
+      ${jumpSeg('stack', 'Cable stack goes up by')}
     </section>
     <section class="card">
       <label class="switch-row">
@@ -737,13 +749,18 @@ function renderSettings() {
   `
 }
 
+const jumpSeg = (k, label) => `
+  <p class="label">${label}</p>
+  <div class="seg">${L.JUMP_CHOICES[state.unit].map(v =>
+    `<button class="seg-btn${state.jumps[state.unit][k] === v ? ' on' : ''}" data-act="jump" data-k="${k}" data-v="${v}">${v} ${state.unit}</button>`).join('')}</div>`
+
 function localDate() {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 async function exportBackup() {
-  const body = JSON.stringify({ app: 'gym-buddy', version: 2, exportedAt: new Date().toISOString(), unit: state.unit, jumps: state.jumps, notes: state.notes, sessions: state.sessions }, null, 1)
+  const body = JSON.stringify({ app: 'gym-buddy', version: 2, exportedAt: new Date().toISOString(), unit: state.unit, jumps: state.jumps, maxDb: state.maxDb, notes: state.notes, sessions: state.sessions }, null, 1)
   const name = `gym-buddy-${localDate()}.json`
   const file = new File([body], name, { type: 'application/json' })
   try {
@@ -761,6 +778,13 @@ async function exportBackup() {
 }
 
 document.addEventListener('change', async ev => {
+  if (ev.target.id === 'maxdb') {
+    const v = Number(ev.target.value.replace(',', '.'))
+    state.maxDb[state.unit] = v > 0 && v <= 500 ? Math.round(v * 100) / 100 : null
+    ev.target.value = state.maxDb[state.unit] ?? ''
+    save()
+    return toast(state.maxDb[state.unit] ? `Heaviest dumbbell: ${state.maxDb[state.unit]} ${state.unit}.` : 'No dumbbell limit.')
+  }
   if (ev.target.id !== 'import') return
   const file = ev.target.files?.[0]
   ev.target.value = ''
@@ -773,6 +797,7 @@ document.addEventListener('change', async ev => {
     state.sessions = sessions
     state.notes = { ...L.cleanNotes(data?.notes), ...state.notes } // notes already on the phone win
     if (data?.jumps && JSON.stringify(state.jumps) === JSON.stringify(L.cleanJumps(null))) state.jumps = L.cleanJumps(data.jumps)
+    if (data?.maxDb && JSON.stringify(state.maxDb) === JSON.stringify(L.cleanMaxDb(null))) state.maxDb = L.cleanMaxDb(data.maxDb)
     save()
     render()
     toast(added ? `Restored ${added} workout${added === 1 ? '' : 's'}.` : 'Nothing new in that backup.')
@@ -925,7 +950,7 @@ const ACTIONS = {
   awake(el) { state.awake = el.checked; save() },
   export() { exportBackup() },
   wipe() {
-    state = { unit: state.unit, awake: state.awake, sessions: [], draft: null, rest: null, notes: {}, jumps: state.jumps }
+    state = { unit: state.unit, awake: state.awake, sessions: [], draft: null, rest: null, notes: {}, jumps: state.jumps, maxDb: state.maxDb }
     save()
     renderSettings()
     toast('All data erased.')
