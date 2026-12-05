@@ -1,6 +1,6 @@
 # Gym Buddy
 
-A simple workout tracker for a three-day dumbbell, cable and machine program, made for the iPhone home screen.
+A simple workout tracker for a three-day dumbbell and cable program (dumbbells up to 50 lb, an adjustable bench, one cable pulley, no machines), made for the iPhone home screen.
 
 **Live:** https://jm-cloud-apps.github.io/gym-buddy/
 
@@ -16,20 +16,21 @@ A simple workout tracker for a three-day dumbbell, cable and machine program, ma
 - **One card per exercise**, with sets × reps, rest time and the setup tip from the plan.
 - **Suggests today's numbers** in the boxes: last time's weight and reps, or, when it's time to go heavier, the next weight up at the bottom of the rep range. Tick ✓ with the boxes empty to log the suggestion in one tap.
 - **+/− buttons** under the next set, so you rarely need the keyboard: weight by your jump size, reps by 1 (holds by 5 s). Tap into any row to move them there.
-- **"Go heavier" hint** once you hit the top of the rep range on every set. Jumps are set in Settings (dumbbells and cables/machines separately; 5 lb or 2.5 kg to start).
+- **"Go heavier" hint** once you hit the top of the rep range on every set. Jumps are set in Settings → Your gym (dumbbells and the cable stack separately; 5 lb or 2.5 kg to start).
+- **Never past the heaviest dumbbell** (50 lb, in Settings). At 50 lb the hint switches to adding a rep per set, then to slower lowering and pauses; the +/− buttons stop at 50.
 - **"lb each"** on two-dumbbell moves, so it's clear the weight is per hand.
 - **Setup notes** per exercise (seat height, pin, grip) shown on the card every time.
 - **Rest timer** starts when you tick a set, and shows what's next. No rest between the two halves of a superset.
-- **Swaps** (Leg Press, Plank, Cable Fly, Reverse Crunches, Reverse Lunge, Pull-Through, Chest-Supported Row, Push-Ups) keep their own history.
+- **Swaps** (Front Squat, Plank, Cable Fly, Reverse Crunches, Step-Up, Cable Pull-Through, Chest-Supported Row, Single-Arm Cable Chest Press) keep their own history.
 - **New bests** called out when you finish, and marked in History.
-- **History**, by workout (tap Edit to fix a typo) or by exercise, with a trend line and your best set.
+- **History**, by workout (tap Edit to fix a typo) or by exercise, with a trend line (estimated one-rep max, so extra reps at 50 lb still count) and your best set.
 - **Works offline** after the first visit. Keeps the screen on during a workout (Settings).
 
 Your log is stored on the phone only (localStorage). Use **Settings → Save a backup file** now and then.
 
 ## Change the program
 
-Everything about the plan (names, sets, reps, rest, tips, sessions per week) is in [`program.js`](program.js). Don't rename an exercise's `ex` id once you've logged it: history is keyed on it. To use the same exercise on two days, define it once and reuse it (as `LEG_PRESS` is), so both days share one history.
+Everything about the plan (names, sets, reps, rest, tips, sessions per week) is in [`program.js`](program.js). Don't rename an exercise's `ex` id once you've logged it: history is keyed on it. To use the same exercise on two days, define it once as a constant and reuse it, so both days share one history.
 
 ## Develop
 

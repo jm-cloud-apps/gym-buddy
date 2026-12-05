@@ -196,6 +196,7 @@ a { color: inherit; }
 .hint { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
 .hint.up { color: var(--good); font-weight: 600; }
 .hint.hold { color: var(--warn); }
+.hint.max { color: var(--good); font-weight: 600; }
 
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
@@ -485,3 +486,20 @@ em.best { color: var(--good); font-size: 12px; font-style: normal; font-weight: 
 
 .label { margin: 14px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; }
 .label + .seg { margin-top: 6px; }
+
+.max-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.max-row .meta { margin: 0; }
+.num-input {
+  width: 96px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+.num-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label.label { display: block; }
