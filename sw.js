@@ -1,7 +1,7 @@
 // Offline support. Network first, so a new deploy shows up on the next open;
 // the cached copy is used when the gym has no signal (or a slow one).
 
-const CACHE = 'gym-buddy-v1'
+const CACHE = 'gym-buddy-v2'
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './logic.js', './program.js',
   './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',

@@ -6,7 +6,7 @@
 //     steps: { [stepId]: { parts: [ { ex, sets: [ { w, r, done } ] } ] } } }
 // w and r are kept as the strings typed, so "22.5" round-trips exactly.
 
-import { PROGRAM } from './program.js'
+import { PROGRAM, optionByEx } from './program.js'
 
 const isWarmup = step => step.kind === 'warmup'
 
@@ -99,9 +99,28 @@ const num = v => {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+// "22.5", "45": weights are kept as the strings typed, so print numbers the same way.
+export const fmtNum = n => String(Math.round(n * 100) / 100)
+
+// The weight jump when you go heavier: dumbbells move in rack steps, cables
+// and machines in stack steps. Both can be changed in Settings.
+export const DEFAULT_JUMPS = { lb: { db: 5, stack: 5 }, kg: { db: 2.5, stack: 2.5 } }
+export const JUMP_CHOICES = { lb: [2.5, 5, 10], kg: [1, 2, 2.5, 5] }
+
+export function jumpFor(opt, unit, jumps = DEFAULT_JUMPS) {
+  const j = jumps?.[unit] || DEFAULT_JUMPS[unit] || DEFAULT_JUMPS.lb
+  return opt.cable || opt.machine ? j.stack : j.db
+}
+
+// "40" + 5 → "45". Anything that isn't a weight is returned as is.
+export function addWeight(w, add) {
+  const n = num(w)
+  return n == null ? w : fmtNum(Math.max(0, n + add))
+}
+
 // Double progression: work in the rep range at one weight; once every set
 // reaches the top of the range, go heavier.
-export function hint(opt, step, last, unit) {
+export function hint(opt, step, last, unit, jumps = DEFAULT_JUMPS) {
   if (!last) return null
   if (opt.unit === 'sec') {
     const best = Math.max(0, ...last.sets.map(s => num(s.r) || 0))
@@ -113,19 +132,33 @@ export function hint(opt, step, last, unit) {
   if (reps.length < (step.minSets ?? step.sets)) return null
   if (reps.every(n => n >= hi)) {
     if (opt.weighted === false) return { kind: 'up', text: `Hit ${hi} on every set: add reps or slow the lowering.` }
-    const jump = opt.cable ? 'one plate on the stack' : unit === 'kg' ? '+2.5 kg' : '+5 lb'
+    const jump = `+${fmtNum(jumpFor(opt, unit, jumps))} ${unit}${opt.each ? ' per hand' : ''}`
     return { kind: 'up', text: `Hit ${hi} on every set: go heavier (${jump}).` }
   }
   if (reps.some(n => n < lo)) return { kind: 'hold', text: `Under ${lo} last time: stay at this weight.` }
   return { kind: 'same', text: 'Same weight: beat last time’s reps.' }
 }
 
-// Suggested values for one set row: the last weight you typed this session, else last time's weight for this set; last time's reps.
-export function placeholder(last, sets, s) {
+// Today's advice for one exercise: the hint, plus the bump the set boxes
+// should suggest when the hint says go heavier (the next weight up, aiming
+// for the bottom of the rep range).
+export function coach(opt, step, last, unit, jumps = DEFAULT_JUMPS) {
+  const h = hint(opt, step, last, unit, jumps)
+  const bump = h?.kind === 'up' && opt.weighted !== false && opt.unit !== 'sec' && opt.reps && (last.unit || unit) === unit
+    ? { add: jumpFor(opt, unit, jumps), reps: opt.reps[0] }
+    : null
+  return { hint: h, bump }
+}
+
+// Suggested values for one set row: the last weight you typed this session,
+// else last time's weight for this set (plus the bump, if it's time to go
+// heavier); last time's reps, or the bottom of the range after a bump.
+export function placeholder(last, sets, s, bump = null) {
   const prev = last?.sets
   const typed = sets.slice(0, s).map(x => x?.w).filter(Boolean).pop()
-  const w = typed || prev?.[s]?.w || prev?.[prev.length - 1]?.w || ''
-  const r = prev?.[s]?.r || ''
+  const lastW = prev?.[s]?.w || prev?.[prev.length - 1]?.w || ''
+  const w = typed || (bump && lastW ? addWeight(lastW, bump.add) : lastW)
+  const r = bump ? String(bump.reps) : prev?.[s]?.r || ''
   return { w, r }
 }
 
@@ -171,12 +204,79 @@ export const setsDone = session =>
   Object.values(session.steps).reduce((n, e) => n + e.parts.reduce((m, p) => m + p.sets.filter(x => x.done).length, 0), 0)
 
 // "45 lb × 10, 10, 9" when the weight held, else "45×10 · 50×8 lb".
+// Two-dumbbell moves say "each": the weight is per hand.
 export function fmtSets(sets, opt, unit) {
   if (opt?.unit === 'sec') return sets.map(s => `${s.r || '?'} s`).join(' · ')
   if (opt?.weighted === false || sets.every(s => !s.w)) return `${sets.map(s => s.r || '?').join(', ')} reps`
+  const u = opt?.each ? `${unit} each` : unit
   const ws = sets.map(s => s.w || '?')
-  if (ws.every(w => w === ws[0])) return `${ws[0]} ${unit} × ${sets.map(s => s.r || '?').join(', ')}`
-  return `${sets.map(s => `${s.w || '?'}×${s.r || '?'}`).join(' · ')} ${unit}`
+  if (ws.every(w => w === ws[0])) return `${ws[0]} ${u} × ${sets.map(s => s.r || '?').join(', ')}`
+  return `${sets.map(s => `${s.w || '?'}×${s.r || '?'}`).join(' · ')} ${u}`
+}
+
+// ── Bests and trends ───────────────────────────────────────────────────────
+// A set's rank: heavier wins, then more reps. Bodyweight moves rank by reps,
+// timed holds by seconds. null when there's nothing to rank.
+function rankOf(set, opt) {
+  const r = num(set.r) || 0
+  if (opt.unit === 'sec' || opt.weighted === false) return r ? [r, 0] : null
+  const w = num(set.w)
+  return w ? [w, r] : null
+}
+const beats = (a, b) => !b || a[0] > b[0] || (a[0] === b[0] && a[1] > b[1])
+
+// The best done set in a list, with its rank.
+export function bestSet(sets, opt) {
+  let rank = null, set = null
+  for (const x of sets) {
+    if (!x?.done) continue
+    const k = rankOf(x, opt)
+    if (k && beats(k, rank)) { rank = k; set = x }
+  }
+  return set && { set, rank }
+}
+
+export function fmtBest(set, opt, unit) {
+  if (opt.unit === 'sec') return `${set.r} s`
+  if (opt.weighted === false) return `${set.r} reps`
+  return `${set.w} ${unit}${opt.each ? ' each' : ''} × ${set.r || '?'}`
+}
+
+// Exercises where this session beat every earlier one (in the same unit).
+// The first time you log an exercise isn't a best: there's nothing to beat.
+export function newBests(session, sessions) {
+  const earlier = sessions.filter(s => s.finishedAt && s.id !== session.id && s.finishedAt < session.finishedAt && s.unit === session.unit)
+  const out = []
+  for (const entry of Object.values(session.steps)) {
+    for (const part of entry.parts) {
+      const opt = optionByEx(part.ex)
+      const mine = opt && bestSet(part.sets, opt)
+      if (!mine) continue
+      let prev = null
+      for (const s of earlier) {
+        for (const e of Object.values(s.steps)) {
+          for (const q of e.parts) {
+            if (q.ex !== part.ex) continue
+            const b = bestSet(q.sets, opt)
+            if (b && beats(b.rank, prev)) prev = b.rank
+          }
+        }
+      }
+      if (prev && beats(mine.rank, prev)) out.push({ ex: part.ex, name: opt.short || opt.name, text: fmtBest(mine.set, opt, session.unit) })
+    }
+  }
+  return out
+}
+
+// Best set per session, oldest first, for the trend line: the top weight
+// (sessions in the current unit only), or best reps / longest hold.
+export function trend(hist, opt, unit) {
+  const weighted = opt.unit !== 'sec' && opt.weighted !== false
+  return hist
+    .filter(h => !weighted || h.unit === unit)
+    .map(h => ({ at: h.at, v: bestSet(h.sets, opt)?.rank[0] }))
+    .filter(x => x.v)
+    .reverse()
 }
 
 export const fmtRest = sec => (sec >= 120 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`)
@@ -234,6 +334,27 @@ export function cleanSession(raw) {
     warmup: Array.isArray(raw.warmup) ? raw.warmup.slice(0, 6).map(x => x === true) : [],
     steps,
   }
+}
+
+// Setup notes ("seat 4, pin 7"), kept per exercise id.
+export function cleanNotes(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [k, v] of Object.entries(raw).slice(0, 200)) {
+    if (typeof v === 'string' && v.trim()) out[String(k).slice(0, 60)] = v.trim().slice(0, 80)
+  }
+  return out
+}
+
+export function cleanJumps(raw) {
+  const out = JSON.parse(JSON.stringify(DEFAULT_JUMPS))
+  for (const u of ['lb', 'kg']) {
+    for (const k of ['db', 'stack']) {
+      const v = Number(raw?.[u]?.[k])
+      if (JUMP_CHOICES[u].includes(v)) out[u][k] = v
+    }
+  }
+  return out
 }
 
 // Merge a backup into what's on the phone; sessions already here win.

@@ -2,12 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { PROGRAM, dayById, optionByEx } from '../program.js'
+import { PROGRAM, PER_WEEK, dayById, optionByEx } from '../program.js'
 import * as L from '../logic.js'
 
 const day1 = dayById('day1')
 const day2 = dayById('day2')
-const step = id => [...day1.steps, ...day2.steps].find(s => s.id === id)
+const day3 = dayById('day3')
+const step = id => PROGRAM.flatMap(d => d.steps).find(s => s.id === id)
 
 // A finished session with every set of every step done at the given reps.
 function finished(day, { at, reps = r => r[1], w = '40', pick = {} } = {}) {
@@ -23,29 +24,42 @@ function finished(day, { at, reps = r => r[1], w = '40', pick = {} } = {}) {
   return d
 }
 
-test('the program matches the two days as written', () => {
-  assert.equal(PROGRAM.length, 2)
-  assert.equal(day1.steps.length, 7)
-  assert.equal(day2.steps.length, 7)
-  assert.equal(L.dayMinutes(day1), 51)
-  assert.equal(L.dayMinutes(day2), 51)
+test('the program matches the three days as written', () => {
+  assert.equal(PROGRAM.length, 3)
+  assert.equal(PER_WEEK, 3)
+  assert.equal(day3.id, 'day3')
+  for (const d of PROGRAM) {
+    assert.equal(d.steps.length, 7, d.id)
+    assert.equal(L.dayMinutes(d), 51, d.id)
+  }
   assert.deepEqual(step('d1-squat').options.map(o => o.name), ['Dumbbell Goblet Squat', 'Leg Press'])
   assert.equal(step('d1-split').minSets, 2)
   assert.deepEqual(step('d2-arms').superset.map(o => o.short), ['Pushdown', 'Curl'])
   assert.equal(step('d2-arms').name, 'Tricep Pushdown + Bicep Curl')
-  // Exercise ids are history keys: they must be unique across the program.
-  const ids = PROGRAM.flatMap(d => d.steps.flatMap(s => (s.options || s.superset || []).map(o => o.ex)))
-  assert.equal(new Set(ids).size, ids.length)
+  // Exercise ids are history keys: an id used on two days must be the very
+  // same exercise (Leg Press), or two different moves would share a history.
+  const byId = new Map()
+  for (const o of PROGRAM.flatMap(d => d.steps.flatMap(s => s.options || s.superset || []))) {
+    if (byId.has(o.ex)) assert.deepEqual(o, byId.get(o.ex), `${o.ex} is defined twice, differently`)
+    byId.set(o.ex, o)
+  }
+  assert.deepEqual(step('d3-legs').options.map(o => o.ex), ['leg-press', 'db-reverse-lunge'])
   assert.equal(optionByEx('face-pull').name, 'Cable Face Pulls')
+  // Two-dumbbell moves are logged per hand; one-dumbbell and stack moves aren't.
+  assert.equal(optionByEx('db-bench').each, true)
+  assert.equal(optionByEx('goblet-squat').each, undefined)
+  assert.equal(optionByEx('db-row').each, undefined)
 })
 
-test('days alternate, starting with Day 1', () => {
+test('days rotate 1, 2, 3, starting with Day 1', () => {
   assert.equal(L.nextDayId([]), 'day1')
   const a = finished(day1, { at: 1_000_000_000_000 })
   assert.equal(L.nextDayId([a]), 'day2')
   const b = finished(day2, { at: 1_000_100_000_000 })
-  assert.equal(L.nextDayId([a, b]), 'day1')
-  assert.equal(L.nextDayId([b, a]), 'day1', 'goes by finish time, not array order')
+  assert.equal(L.nextDayId([a, b]), 'day3')
+  assert.equal(L.nextDayId([b, a]), 'day3', 'goes by finish time, not array order')
+  const c = finished(day3, { at: 1_000_200_000_000 })
+  assert.equal(L.nextDayId([a, b, c]), 'day1')
 })
 
 test('a new session starts on the swap used last time', () => {
@@ -80,9 +94,16 @@ test('progression hint: top of the range on every set means go heavier', () => {
   assert.equal(L.hint(opt, squat, at(10, 9, 8), 'lb').kind, 'same')
   assert.equal(L.hint(opt, squat, at(9, 7, 6), 'lb').kind, 'hold')
   assert.equal(L.hint(opt, squat, at(10, 10), 'lb'), null, 'not enough sets to judge')
-  // Cable moves go up a plate, bodyweight moves add reps.
+  // Cable and machine moves use the stack jump, dumbbell pairs say per hand,
+  // bodyweight moves add reps.
   const row = step('d1-row')
-  assert.match(L.hint(row.options[0], row, at(12, 12, 12), 'lb').text, /plate/)
+  const jumps = { lb: { db: 5, stack: 10 }, kg: { db: 2, stack: 5 } }
+  assert.match(L.hint(row.options[0], row, at(12, 12, 12), 'lb', jumps).text, /\(\+10 lb\)/)
+  assert.match(L.hint(squat.options[0], squat, at(10, 10, 10), 'kg', jumps).text, /\(\+2 kg\)/)
+  const bench = step('d1-bench')
+  assert.match(L.hint(bench.options[0], bench, at(10, 10, 10), 'lb').text, /\+5 lb per hand/)
+  const curl = step('d3-curl')
+  assert.match(L.hint(curl.options[0], curl, at(12, 12, 12), 'lb', jumps).text, /\+10 lb/, 'machine uses the stack jump')
   const rear = step('d2-rear')
   assert.match(L.hint(rear.options[1], rear, at(15, 15, 15), 'lb').text, /add reps/)
   // "2–3 sets": two sets at the top is enough.
@@ -101,6 +122,62 @@ test('placeholders follow the weight typed this session, then last time', () => 
   assert.deepEqual(L.placeholder(last, sets, 2), { w: '50', r: '' }, 'carries forward past an untyped set')
   assert.deepEqual(L.placeholder(null, [{ w: '' }, { w: '' }], 1), { w: '', r: '' })
   assert.deepEqual(L.placeholder({ sets: [{ w: '30', r: '8' }] }, [{ w: '' }, { w: '' }, { w: '' }], 2), { w: '30', r: '' })
+})
+
+test('when it is time to go heavier, the boxes suggest the heavier weight', () => {
+  const squat = step('d1-squat')
+  const opt = squat.options[0]
+  const last = { unit: 'lb', sets: [10, 10, 10].map(r => ({ w: '40', r: String(r), done: true })) }
+  const c = L.coach(opt, squat, last, 'lb')
+  assert.equal(c.hint.kind, 'up')
+  assert.deepEqual(c.bump, { add: 5, reps: 8 })
+  const sets = [{ w: '', r: '' }, { w: '', r: '' }, { w: '', r: '' }]
+  assert.deepEqual(L.placeholder(last, sets, 0, c.bump), { w: '45', r: '8' })
+  // A weight you type still carries forward, unbumped.
+  assert.deepEqual(L.placeholder(last, [{ w: '50' }, { w: '' }], 1, c.bump), { w: '50', r: '8' })
+  // Not yet at the top: same weight, last time's reps.
+  const mid = { unit: 'lb', sets: [10, 9, 8].map(r => ({ w: '40', r: String(r), done: true })) }
+  const c2 = L.coach(opt, squat, mid, 'lb')
+  assert.equal(c2.bump, null)
+  assert.deepEqual(L.placeholder(mid, sets, 1, c2.bump), { w: '40', r: '9' })
+  // Bodyweight moves and timed holds never get a weight bump.
+  const rear = step('d2-rear')
+  assert.equal(L.coach(rear.options[1], rear, { unit: 'lb', sets: [15, 15, 15].map(r => ({ w: '', r: String(r) })) }, 'lb').bump, null)
+  // A different unit last time: no bump (the numbers aren't comparable).
+  assert.equal(L.coach(opt, squat, { ...last, unit: 'kg' }, 'lb').bump, null)
+  assert.equal(L.addWeight('22.5', 2.5), '25')
+  assert.equal(L.addWeight('17,5', 2.5), '20')
+  assert.equal(L.addWeight('', 5), '')
+})
+
+test('new bests: heavier, or more reps at the same weight, than every earlier session', () => {
+  const at = 1_000_000_000_000
+  const a = finished(day1, { at, w: '40' })
+  const b = finished(day1, { at: at + 1e8, w: '45', reps: r => r[0] })
+  const c = finished(day1, { at: at + 2e8, w: '45', reps: r => r[0] })
+  assert.deepEqual(L.newBests(a, [a]), [], 'the first time is not a best')
+  const bests = L.newBests(b, [a, b, c])
+  assert.ok(bests.some(x => x.ex === 'goblet-squat' && x.text === '45 lb × 8'))
+  assert.ok(bests.some(x => x.ex === 'db-bench' && x.text === '45 lb each × 8'))
+  assert.deepEqual(L.newBests(c, [a, b, c]), [], 'matching your best is not a new one')
+  const d = finished(day1, { at: at + 3e8, w: '45', reps: r => r[0] + 1 })
+  assert.ok(L.newBests(d, [a, b, c, d]).some(x => x.ex === 'goblet-squat' && x.text === '45 lb × 9'))
+  // Sessions in another unit don't count.
+  const kg = { ...finished(day1, { at: at + 4e8, w: '30' }), unit: 'kg' }
+  assert.deepEqual(L.newBests(kg, [a, b, c, d, kg]), [])
+})
+
+test('trend: best set per session, oldest first, in the current unit', () => {
+  const opt = optionByEx('goblet-squat')
+  const hist = [
+    { at: 3, unit: 'lb', sets: [{ w: '50', r: '8', done: true }, { w: '45', r: '10', done: true }] },
+    { at: 2, unit: 'kg', sets: [{ w: '20', r: '10', done: true }] },
+    { at: 1, unit: 'lb', sets: [{ w: '40', r: '10', done: true }] },
+  ]
+  assert.deepEqual(L.trend(hist, opt, 'lb'), [{ at: 1, v: 40 }, { at: 3, v: 50 }])
+  const plank = optionByEx('plank')
+  assert.deepEqual(L.trend([{ at: 2, unit: 'kg', sets: [{ w: '', r: '60', done: true }] }, { at: 1, unit: 'lb', sets: [{ w: '', r: '45', done: true }] }], plank, 'lb').map(p => p.v), [45, 60])
+  assert.equal(L.fmtBest(L.bestSet(hist[0].sets, opt).set, opt, 'lb'), '50 lb × 8')
 })
 
 test('superset sets alternate A then B, with no rest between them', () => {
@@ -135,12 +212,15 @@ test('progress counts "2–3 sets" as 2 planned', () => {
   assert.deepEqual(L.progress(day1, d), { done: 2, total: 17 })
   const d2 = L.newDraft(day2, [], 'lb', 1)
   assert.equal(L.progress(day2, d2).total, 21, 'superset counts both exercises: 3+3+3+3+6+3')
+  assert.equal(L.progress(day3, L.newDraft(day3, [], 'lb', 1)).total, 21, '3+3+3+3+3+6')
 })
 
 test('formatting reads naturally', () => {
   const squat = step('d1-squat').options[0]
   assert.equal(L.fmtSets([{ w: '45', r: '10' }, { w: '45', r: '10' }, { w: '45', r: '9' }], squat, 'lb'), '45 lb × 10, 10, 9')
   assert.equal(L.fmtSets([{ w: '45', r: '10' }, { w: '50', r: '8' }], squat, 'kg'), '45×10 · 50×8 kg')
+  const bench = step('d1-bench').options[0]
+  assert.equal(L.fmtSets([{ w: '40', r: '10' }, { w: '40', r: '9' }], bench, 'lb'), '40 lb each × 10, 9')
   assert.equal(L.fmtSets([{ w: '', r: '15' }, { w: '', r: '12' }], step('d2-rear').options[1], 'lb'), '15, 12 reps')
   assert.equal(L.fmtSets([{ w: '', r: '45' }], step('d1-core').options[1], 'lb'), '45 s')
   assert.equal(L.fmtRest(120), '2 min')
@@ -175,6 +255,13 @@ test('bad saved data or a bad backup file is cleaned, not trusted', () => {
   // Strings are kept (the page escapes them when drawing); only `true` counts as done.
   assert.deepEqual(s.steps['d1-bench'].parts[0].sets, [{ w: '<b>40</b>', r: '10', done: false }, { w: '', r: '', done: false }])
   assert.equal(s.steps['d1-bench'].parts.length, 1)
+})
+
+test('notes and weight jumps from storage or a backup are cleaned', () => {
+  assert.deepEqual(L.cleanNotes({ 'cable-row': '  seat 4  ', x: 5, y: '', z: 'a'.repeat(200) }), { 'cable-row': 'seat 4', z: 'a'.repeat(80) })
+  assert.deepEqual(L.cleanNotes('nope'), {})
+  assert.deepEqual(L.cleanJumps(null), L.DEFAULT_JUMPS)
+  assert.deepEqual(L.cleanJumps({ lb: { db: 10, stack: 7 }, kg: { db: 2 } }), { lb: { db: 10, stack: 5 }, kg: { db: 2, stack: 2.5 } })
 })
 
 test('restoring a backup adds only workouts that are new', () => {
