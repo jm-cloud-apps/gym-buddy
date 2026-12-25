@@ -256,6 +256,8 @@ details > summary::-webkit-details-marker { display: none; }
 
 .body { padding: 0 16px 16px; }
 .tip { margin: 0 0 10px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 15px; }
+.tip .how { color: var(--accent, inherit); font-weight: 600; white-space: nowrap; text-decoration: none; display: inline-block; padding: 6px 0; }
+.tip .how:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .last { margin: 8px 0 0; font-size: 15px; }
 .last b { font-variant-numeric: tabular-nums; }
 .letter { color: var(--accent); }

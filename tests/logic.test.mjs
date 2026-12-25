@@ -321,3 +321,20 @@ test('ensureEntry repairs a draft started before the program changed', () => {
   assert.equal(L.ensureEntry(d, step('d1-squat')).parts[0].ex, 'goblet-squat')
   assert.equal(L.ensureEntry(d, step('d1-bench')).parts[0].sets.length, 3)
 })
+
+test('switching exercise switches the instructions', () => {
+  for (const day of PROGRAM) for (const step of day.steps) {
+    const opts = step.options || []
+    if (opts.length < 2) continue
+    const tips = opts.map(o => L.tipFor(step, [o]))
+    for (const [i, t] of tips.entries()) assert.ok(t, `${step.id}: ${opts[i].ex} has no tip`)
+    assert.equal(new Set(tips).size, tips.length, `${step.id}: swaps share a tip`)
+  }
+  const sup = PROGRAM[1].steps.find(s => s.superset)
+  assert.equal(L.tipFor(sup, sup.superset), sup.tip)
+  assert.match(L.howUrl([{ name: 'Plank' }]), /search_query=Plank%20proper%20form$/)
+})
+
+test('one pulley: no cable move needs two stacks', () => {
+  assert.equal(optionByEx('cable-fly').per, 'arm')
+})
