@@ -18,6 +18,14 @@ export const workSteps = day => day.steps.filter(s => !isWarmup(s))
 
 export const optionFor = (step, p, ex) => partsOf(step)[p].find(o => o.ex === ex) || partsOf(step)[p][0]
 
+// The instructions for what's picked: a swap's own tip, else the step's.
+// A superset's tip covers both exercises, so it stays the step's.
+export const tipFor = (step, opts) => (step.superset ? step.tip : opts[0]?.tip || step.tip) || ''
+
+// A form-video search for the exercise(s) on the card (opens outside the app).
+export const howUrl = opts =>
+  'https://www.youtube.com/results?search_query=' + encodeURIComponent(opts.map(o => o.name).join(' + ') + ' proper form')
+
 const emptySets = n => Array.from({ length: n }, () => ({ w: '', r: '', done: false }))
 
 // Finished sessions, newest first.

@@ -21,7 +21,7 @@ A simple workout tracker for a three-day dumbbell and cable program (dumbbells u
 - **"lb each"** on two-dumbbell moves, so it's clear the weight is per hand.
 - **Setup notes** per exercise (seat height, pin, grip) shown on the card every time.
 - **Rest timer** starts when you tick a set, and shows what's next. No rest between the two halves of a superset.
-- **Swaps** (Front Squat, Plank, Cable Fly, Reverse Crunches, Step-Up, Cable Pull-Through, Chest-Supported Row, Single-Arm Cable Chest Press) keep their own history.
+- **Swaps** (Front Squat, Plank, Single-Arm Cable Fly, Reverse Crunches, Step-Up, Cable Pull-Through, Chest-Supported Row, Single-Arm Cable Chest Press) keep their own history, and each shows its own how-to tip (with a "Watch how" video search) when picked.
 - **New bests** called out when you finish, and marked in History.
 - **History**, by workout (tap Edit to fix a typo) or by exercise, with a trend line (estimated one-rep max, so extra reps at 50 lb still count) and your best set.
 - **Works offline** after the first visit. Keeps the screen on during a workout (Settings).

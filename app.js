@@ -300,7 +300,7 @@ function stepBody(step, e, opts) {
   }
   return `<div class="body">
     ${chips}
-    <p class="tip">${esc(step.tip)}</p>
+    <p class="tip">${esc(L.tipFor(step, opts))} <a class="how" href="${esc(L.howUrl(opts))}" target="_blank" rel="noopener">Watch how ↗</a></p>
     ${opts.map((o, p) => noteRow(step, o, step.superset ? 'AB'[p] : '')).join('')}
     ${info}
     <div class="sets">${rows}</div>

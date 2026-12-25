@@ -20,6 +20,9 @@
 //   per       'leg' / 'arm' for one-side-at-a-time moves
 //   cable     true when it's done on the cable stack
 //   each      true when you hold two dumbbells: the weight is per hand
+//   tip       how to do it; shown when this option is picked (falls back to
+//             the step's tip). Give every swap its own, so switching the
+//             exercise switches the instructions too.
 //
 // Step fields: name (optional heading, used for the superset), sets, minSets (for "2–3 sets"), rest (seconds), est (minutes).
 //
@@ -44,10 +47,11 @@ export const PROGRAM = [
       {
         id: 'd1-squat', step: '1', sets: 3, rest: 120, est: 8,
         options: [
-          { ex: 'goblet-squat', name: 'Dumbbell Goblet Squat', short: 'Goblet squat', reps: [8, 10] },
-          { ex: 'db-front-squat', name: 'Dumbbell Front Squat', short: 'Front squat', reps: [8, 10], each: true },
+          { ex: 'goblet-squat', name: 'Dumbbell Goblet Squat', short: 'Goblet squat', reps: [8, 10],
+            tip: 'Hold one heavy dumbbell at chest height, elbows tucked; sit down between your knees with a slow 3-second lowering phase.' },
+          { ex: 'db-front-squat', name: 'Dumbbell Front Squat', short: 'Front squat', reps: [8, 10], each: true,
+            tip: 'Rest two dumbbells on the front of your shoulders, elbows up; stay tall and lower over 3 seconds. Switch to this when one 50 lb dumbbell gets light.' },
         ],
-        tip: 'Hold one heavy dumbbell at chest height; slow 3-second lowering phase. Front squat: two dumbbells resting on your shoulders, for when one 50 lb dumbbell gets light.',
       },
       {
         id: 'd1-bench', step: '2', sets: 3, rest: 120, est: 8,
@@ -80,10 +84,11 @@ export const PROGRAM = [
       {
         id: 'd1-core', step: '6', sets: 3, rest: 60, est: 6,
         options: [
-          { ex: 'cable-crunch', name: 'Kneeling Cable Crunch', short: 'Cable crunch', reps: [12, 15], cable: true },
-          { ex: 'plank', name: 'Plank', short: 'Plank', reps: null, unit: 'sec', weighted: false },
+          { ex: 'cable-crunch', name: 'Kneeling Cable Crunch', short: 'Cable crunch', reps: [12, 15], cable: true,
+            tip: 'Attach rope at top pulley; crunch ribs toward hips without pulling with your arms.' },
+          { ex: 'plank', name: 'Plank', short: 'Plank', reps: null, unit: 'sec', weighted: false,
+            tip: 'Forearms under your shoulders, body in one straight line; squeeze your glutes and brace your abs. End the set when your hips start to sag.' },
         ],
-        tip: 'Attach rope at top pulley; crunch ribs toward hips without pulling with your arms.',
       },
     ],
   },
@@ -122,10 +127,12 @@ export const PROGRAM = [
       {
         id: 'd2-incline', step: '4', sets: 3, rest: 90, est: 7,
         options: [
-          { ex: 'incline-db-press', name: 'Incline Dumbbell Press', short: 'Incline press', reps: [8, 10], each: true },
-          { ex: 'cable-fly', name: 'Cable Fly', short: 'Cable fly', reps: [8, 10], cable: true },
+          { ex: 'incline-db-press', name: 'Incline Dumbbell Press', short: 'Incline press', reps: [8, 10], each: true,
+            tip: 'Set the bench to ~30° incline to hit your upper chest; lower the dumbbells to the sides of your chest over 2 seconds.' },
+          // One pulley, so the fly is one arm at a time (id kept: history stays).
+          { ex: 'cable-fly', name: 'Single-Arm Cable Fly', short: 'Cable fly', reps: [10, 12], per: 'arm', cable: true,
+            tip: 'Pulley at shoulder height, stand side-on in a split stance; with a soft elbow, sweep your hand across to the middle of your chest and back slowly. Don\'t let your torso turn.' },
         ],
-        tip: 'Set bench to ~30° incline to hit upper chest.',
       },
       {
         id: 'd2-arms', step: '5', name: 'Tricep Pushdown + Bicep Curl', sets: 3, rest: 60, est: 9,
@@ -138,10 +145,11 @@ export const PROGRAM = [
       {
         id: 'd2-rear', step: '6', sets: 3, rest: 60, est: 6,
         options: [
-          { ex: 'face-pull', name: 'Cable Face Pulls', short: 'Face pulls', reps: [12, 15], cable: true },
-          { ex: 'reverse-crunch', name: 'Reverse Crunches', short: 'Reverse crunch', reps: [12, 15], weighted: false },
+          { ex: 'face-pull', name: 'Cable Face Pulls', short: 'Face pulls', reps: [12, 15], cable: true,
+            tip: 'Set rope at upper-chest height; pull toward your forehead with thumbs back for posture and rear-shoulder health.' },
+          { ex: 'reverse-crunch', name: 'Reverse Crunches', short: 'Reverse crunch', reps: [12, 15], weighted: false,
+            tip: 'Lie on your back, knees bent to 90°; curl your hips off the floor toward your ribs, then lower slowly without swinging your legs.' },
         ],
-        tip: 'Set rope at upper-chest height; pull toward your forehead with thumbs back for posture and rear-shoulder health.',
       },
     ],
   },
@@ -159,34 +167,38 @@ export const PROGRAM = [
       {
         id: 'd3-legs', step: '1', sets: 3, rest: 90, est: 9,
         options: [
-          { ex: 'db-reverse-lunge', name: 'Dumbbell Reverse Lunge', short: 'Reverse lunge', reps: [8, 10], per: 'leg', each: true },
-          { ex: 'db-step-up', name: 'Dumbbell Step-Up', short: 'Step-up', reps: [8, 10], per: 'leg', each: true },
+          { ex: 'db-reverse-lunge', name: 'Dumbbell Reverse Lunge', short: 'Reverse lunge', reps: [8, 10], per: 'leg', each: true,
+            tip: 'Step back into a long stride and drop your back knee toward the floor; drive up through your front heel. Do all reps on one leg, then the other.' },
+          { ex: 'db-step-up', name: 'Dumbbell Step-Up', short: 'Step-up', reps: [8, 10], per: 'leg', each: true,
+            tip: 'Flat bench, whole foot on it; drive up through that heel without pushing off your back foot, then lower slowly. All reps on one leg, then the other.' },
         ],
-        tip: 'Step back into a long stride and drop your back knee toward the floor; drive up through your front heel. Do all reps on one leg, then the other.',
       },
       {
         id: 'd3-hinge', step: '2', sets: 3, rest: 60, est: 8,
         options: [
-          { ex: 'db-single-leg-rdl', name: 'Dumbbell Single-Leg RDL', short: 'Single-leg RDL', reps: [10, 12], per: 'leg' },
-          { ex: 'cable-pull-through', name: 'Cable Pull-Through', short: 'Pull-through', reps: [12, 15], cable: true },
+          { ex: 'db-single-leg-rdl', name: 'Dumbbell Single-Leg RDL', short: 'Single-leg RDL', reps: [10, 12], per: 'leg',
+            tip: 'Dumbbell in the hand opposite the working leg; hinge until your torso is nearly flat, hips square, then stand tall. Touch a bench with your free hand if you wobble.' },
+          { ex: 'cable-pull-through', name: 'Cable Pull-Through', short: 'Pull-through', reps: [12, 15], cable: true,
+            tip: 'Rope on the low pulley; face away and straddle the cable. Push your hips back until you feel your hamstrings, then drive them forward and squeeze your glutes.' },
         ],
-        tip: 'Dumbbell in the hand opposite the working leg; hinge until your torso is nearly flat, hips square, then stand tall. Touch a bench with your free hand if you wobble.',
       },
       {
         id: 'd3-row', step: '3', sets: 3, rest: 90, est: 8,
         options: [
-          { ex: 'db-row', name: 'Single-Arm Dumbbell Row', short: 'DB row', reps: [8, 10], per: 'arm' },
-          { ex: 'chest-supported-row', name: 'Chest-Supported Dumbbell Row', short: 'Chest-supported row', reps: [8, 10], each: true },
+          { ex: 'db-row', name: 'Single-Arm Dumbbell Row', short: 'DB row', reps: [8, 10], per: 'arm',
+            tip: 'One knee and hand on a flat bench; pull the dumbbell to your hip, pause, and lower slowly.' },
+          { ex: 'chest-supported-row', name: 'Chest-Supported Dumbbell Row', short: 'Chest-supported row', reps: [8, 10], each: true,
+            tip: 'Bench at ~30° incline, chest on the pad; row both dumbbells toward your hips and squeeze your shoulder blades together at the top.' },
         ],
-        tip: 'One knee and hand on a flat bench; pull the dumbbell to your hip, pause, and lower slowly.',
       },
       {
         id: 'd3-chest', step: '4', sets: 3, rest: 90, est: 7,
         options: [
-          { ex: 'db-squeeze-press', name: 'Dumbbell Squeeze Press', short: 'Squeeze press', reps: [10, 12], each: true },
-          { ex: 'single-arm-cable-press', name: 'Single-Arm Cable Chest Press', short: 'Cable press', reps: [10, 12], per: 'arm', cable: true },
+          { ex: 'db-squeeze-press', name: 'Dumbbell Squeeze Press', short: 'Squeeze press', reps: [10, 12], each: true,
+            tip: 'Flat bench, palms facing each other; press the dumbbells together hard the whole time and lower them to your chest over 2 seconds.' },
+          { ex: 'single-arm-cable-press', name: 'Single-Arm Cable Chest Press', short: 'Cable press', reps: [10, 12], per: 'arm', cable: true,
+            tip: 'Pulley at chest height; face away in a split stance and press straight forward without letting your torso twist.' },
         ],
-        tip: 'Flat bench, palms facing each other; press the dumbbells together hard the whole time and lower them to your chest over 2 seconds.',
       },
       {
         id: 'd3-lateral', step: '5', sets: 3, rest: 45, est: 5,
